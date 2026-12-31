@@ -2,7 +2,7 @@
 
 # ✅ My Tasks
 
-### A clean, fast to-do web app
+### A clean, fast to-do web app with user accounts
 
 **Plan your day, stay focused, and see your progress.**
 
@@ -20,12 +20,14 @@
 
 ## ✨ Overview
 
-A to-do app built with **vanilla HTML/CSS/JavaScript** on the front end and a **Node.js + Express + PostgreSQL** REST API on the back end.
+A to-do app built with **vanilla HTML/CSS/JavaScript** on the front end and a **Node.js + Express + PostgreSQL** REST API on the back end. Each user has an account and sees only their own tasks.
 
 ## 🚀 Features
 
 | | Feature | Details |
 | --- | --- | --- |
+| 🔐 | **Accounts** | Create account, log in, log out with email and password |
+| 👤 | **Private tasks** | Every user can only view and change their own tasks |
 | ➕ | **Manage tasks** | Add, edit, complete, and delete |
 | ⚡ | **Smart quick add** | `Finish report tomorrow #work !high` sets the date, category and priority |
 | 🎯 | **Focus mode** | Shows the most urgent task with a 25-minute timer |
@@ -42,18 +44,22 @@ Quick add keywords: `#work` `#study` `#personal`, `!high` `!medium` `!low`, `tod
 
 ```mermaid
 flowchart LR
-    B["🌐 Browser<br/>script.js + pro.js"] -->|"fetch · JSON"| E["⚙️ Express API<br/>(Render)"]
+    B["🌐 Browser<br/>script.js + pro.js + session.js"] -->|"fetch · JSON · cookie"| E["⚙️ Express API<br/>(Render)"]
     E --> P[("🗄️ PostgreSQL<br/>(Neon)")]
 ```
 
 ```
 todo-app/
 ├── public/
-│   ├── index.html        # UI and styles
+│   ├── index.html        # Main UI and styles
+│   ├── login.html        # Log in and create account
+│   ├── session.js        # Log out button, redirect when logged out
 │   ├── script.js         # Task logic
 │   └── pro.js            # Quick add, focus mode, progress panel
-├── server.js             # Express server and REST API
-├── schema.sql            # Table, index and completed_at trigger
+├── server.js             # Express server and task API
+├── auth.js               # Accounts, sessions and route protection
+├── schema.sql            # Tasks table, index and completed_at trigger
+├── auth-migration.sql    # Users and sessions tables, task owner
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .dockerignore
@@ -72,7 +78,7 @@ cd todo-app
 docker compose up --build
 ```
 
-Open <http://localhost:3000>. The database is created automatically on the first run.
+Open <http://localhost:3000> and create an account. The database is created automatically on the first run.
 
 | Command | Result |
 | --- | --- |
@@ -91,6 +97,7 @@ Requires Node.js 22+ and PostgreSQL.
 npm install
 createdb todo
 psql -d todo -f schema.sql
+psql -d todo -f auth-migration.sql
 cp .env.example .env
 ```
 
@@ -103,12 +110,35 @@ PORT=3000
 npm start        # or: npm run dev
 ```
 
+## 🔄 Upgrading an existing database
+
+Run the migration (safe to run more than once). Without Docker:
+
+```bash
+psql "$DATABASE_URL" -f auth-migration.sql
+```
+
+With Docker:
+
+```bash
+docker compose up -d --build
+docker compose cp auth-migration.sql db:/tmp/m.sql
+docker compose exec db psql -U todo -d todo -f /tmp/m.sql
+```
+
+Tasks created before accounts existed have no owner and stay hidden. Create your account, then assign them to it:
+
+```sql
+UPDATE tasks SET user_id = (SELECT id FROM users WHERE email = 'you@example.com')
+WHERE user_id IS NULL;
+```
+
 ## ☁️ Deploy with Neon + Render
 
 ### 1. Database on Neon
 
 1. Create a project at [neon.com](https://neon.com).
-2. Open the **SQL Editor**, paste the contents of `schema.sql`, and run it.
+2. Open the **SQL Editor**, run the contents of `schema.sql`, then `auth-migration.sql`.
 3. Click **Connect** and copy the connection string (keep `sslmode=require`).
 
 ### 2. App on Render
@@ -123,6 +153,7 @@ npm start        # or: npm run dev
 | Build Command | `npm install` |
 | Start Command | `npm start` |
 | Environment variable | `DATABASE_URL` = your Neon connection string |
+| Environment variable | `COOKIE_SECURE` = `true` |
 
 Render provides `PORT` automatically.
 
@@ -130,9 +161,22 @@ Render provides `PORT` automatically.
 
 ## 🔌 API reference
 
+### Authentication
+
 | Method | Endpoint | Description | Success |
 | --- | --- | --- | --- |
-| GET | `/tasks` | List all tasks | `200` |
+| POST | `/auth/register` | Create an account and log in | `201` |
+| POST | `/auth/login` | Log in | `200` |
+| POST | `/auth/logout` | Log out | `204` |
+| GET | `/auth/me` | Current user | `200` |
+
+Register and login take `{ "email": "you@example.com", "password": "at-least-8-chars" }`. Passwords are 8–128 characters.
+
+### Tasks (login required)
+
+| Method | Endpoint | Description | Success |
+| --- | --- | --- | --- |
+| GET | `/tasks` | List your tasks | `200` |
 | POST | `/tasks` | Create a task | `201` |
 | PUT | `/tasks/:id` | Update a task | `200` |
 | PUT | `/tasks/reorder` | Save order: `{"ids":[3,1,2]}` | `204` |
@@ -161,14 +205,18 @@ Render provides `PORT` automatically.
 | `due_date` | `YYYY-MM-DD` or `null` |
 | `completed_at` | Read-only, set by the database when a task is done |
 
-Errors are JSON: `{ "error": "Validation failed", "details": ["title is required"] }` with status `400`, `404`, `413` or `500`.
+Errors are JSON, for example `{ "error": "Please log in." }`. Status codes: `400`, `401`, `404`, `409` (email already registered), `413`, `429` (too many attempts) and `500`.
 
 ## 🔒 Security notes
 
+- Passwords are hashed with `scrypt` and a random salt.
+- Sessions last 7 days in an `HttpOnly`, `SameSite=Lax` cookie. Only a hash of the token is stored.
+- Register and login share a limit of 10 attempts per IP every 15 minutes (kept in memory).
+- Every task query is filtered by the logged-in user.
 - Parameterized SQL queries, with whitelisted column names in updates.
 - Request bodies are limited to 10 KB.
 - `.env` is git-ignored. Never commit your Neon connection string.
-- **There is no authentication.** Anyone with the deployed URL can view, edit and delete all tasks, so use demo data only.
+- Not included yet: email verification and password reset.
 
 ## 📜 License
 
