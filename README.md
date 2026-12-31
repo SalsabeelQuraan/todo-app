@@ -12,7 +12,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![Render](https://img.shields.io/badge/Deploy-Render-000000?logo=render&logoColor=white)
 
-[Features](#-features) • [Docker](#-run-with-docker) • [Local setup](#-run-without-docker) • [Deploy](#-Deploy-with-Neon-+-Render) • [API](#-api-reference)
+[Features](#-features) • [Docker](#-run-with-docker) • [Local setup](#-run-without-docker) • [Deploy](#-deploy-with-neon--render) • [API](#-api-reference)
 
 </div>
 
@@ -94,17 +94,23 @@ To change the local database password, set `POSTGRES_PASSWORD` in `.env` (letter
 Requires Node.js 22+ and PostgreSQL.
 
 ```bash
+git clone https://github.com/SalsabeelQuraan/todo-app.git
+cd todo-app
 npm install
 createdb todo
 psql -d todo -f schema.sql
 psql -d todo -f auth-migration.sql
-cp .env.example .env
+cp .env.example .env   # Windows: copy .env.example .env
 ```
 
+Edit `.env` and set your own PostgreSQL user and password:
+
 ```env
-DATABASE_URL=postgresql://neondb_owner:NEON-PASSWORD@ep-polished-river-bo7wqg90-pooler.c-11.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/todo
 PORT=3000
 ```
+
+Then start the server and open <http://localhost:3000>:
 
 ```bash
 npm start        # or: npm run dev
@@ -115,7 +121,8 @@ npm start        # or: npm run dev
 Run the migration (safe to run more than once). Without Docker:
 
 ```bash
-psql "$DATABASE_URL" -f auth-migration.sql
+# Use your own connection string (the shell does not read .env by itself)
+psql "postgresql://USER:PASSWORD@HOST:5432/DBNAME" -f auth-migration.sql
 ```
 
 With Docker:
@@ -126,14 +133,14 @@ docker compose cp auth-migration.sql db:/tmp/m.sql
 docker compose exec db psql -U todo -d todo -f /tmp/m.sql
 ```
 
-Tasks created before accounts existed have no owner and stay hidden. Create your account, then assign them to it:
+Tasks created before accounts existed have no owner and stay hidden. Create your account, then assign them to it. With Docker, open the database shell using `docker compose exec db psql -U todo -d todo`, then run:
 
 ```sql
 UPDATE tasks SET user_id = (SELECT id FROM users WHERE email = 'you@example.com')
 WHERE user_id IS NULL;
 ```
 
-## ☁️ Deploy with Neon + Render
+## 🌍 Deploy with Neon + Render
 
 ### 1. Database on Neon
 
@@ -182,6 +189,8 @@ Register and login take `{ "email": "you@example.com", "password": "at-least-8-c
 | PUT | `/tasks/reorder` | Save order: `{"ids":[3,1,2]}` | `204` |
 | DELETE | `/tasks/:id` | Delete a task | `204` |
 
+Example task:
+
 ```json
 {
   "id": 1,
@@ -217,7 +226,3 @@ Errors are JSON, for example `{ "error": "Please log in." }`. Status codes: `400
 - Request bodies are limited to 10 KB.
 - `.env` is git-ignored. Never commit your Neon connection string.
 - Not included yet: email verification and password reset.
-
-## 📜 License
-
-Add a license of your choice (for example [MIT](https://choosealicense.com/licenses/mit/)).
