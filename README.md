@@ -102,7 +102,7 @@ cp .env.example .env
 ```
 
 ```env
-DATABASE_URL=postgres://postgres:YOUR_PASSWORD@localhost:5432/todo
+DATABASE_URL=postgresql://neondb_owner:NEON-PASSWORD@ep-polished-river-bo7wqg90-pooler.c-11.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
 PORT=3000
 ```
 
