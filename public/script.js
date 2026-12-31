@@ -9,6 +9,7 @@
 
     var tasks = [];
     var loading = true;
+    var loadError = false;
     var filter = 'all',
         query = '',
         catFilter = 'all';
@@ -33,7 +34,6 @@
     var ICON_DEL =
         '<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.9 12.1A2 2 0 0116.1 21H7.9a2 2 0 01-2-1.9L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>';
 
-    /* ---------- API ---------- */
     async function api(method, path, body) {
         var opts = { method: method, headers: {} };
         if (body !== undefined) {
@@ -41,7 +41,10 @@
             opts.body = JSON.stringify(body);
         }
         var res = await fetch(API + path, opts);
-        if (res.status === 204) return null;
+        if (res.status === 204) {
+            if (method !== 'GET') document.dispatchEvent(new Event('tasks:changed'));
+            return null;
+        }
         var data = null;
         try {
             data = await res.json();
@@ -50,6 +53,7 @@
             var msg = data && (data.details ? data.details.join(', ') : data.error);
             throw new Error(msg || 'Request failed (' + res.status + ')');
         }
+        if (method !== 'GET') document.dispatchEvent(new Event('tasks:changed'));
         return data;
     }
     function fromApi(r) {
@@ -78,7 +82,9 @@
         try {
             var rows = await api('GET', '');
             tasks = rows.map(fromApi);
+            loadError = false;
         } catch (e) {
+            loadError = true;
             fail(e);
         }
         loading = false;
@@ -92,11 +98,10 @@
         });
     }
 
-    /* ---------- Helpers ---------- */
     function el(tag, cls, text) {
         var n = document.createElement(tag);
         if (cls) n.className = cls;
-        if (text !== undefined) n.textContent = text; // textContent = safe from XSS
+        if (text !== undefined) n.textContent = text;
         return n;
     }
     function pad(n) {
@@ -139,11 +144,11 @@
         return el('span', 'chip ' + cls, text);
     }
 
-    /* ---------- Actions ---------- */
     async function addTask(data) {
         try {
             var created = await api('POST', '', toApi(data));
             tasks.unshift(fromApi(created));
+            loadError = false;
             render();
             return true;
         } catch (e) {
@@ -171,7 +176,7 @@
             editingId = null;
             render();
         } catch (e) {
-            fail(e); // نبقى في وضع التعديل ليصحح المستخدم المدخلات
+            fail(e);
         }
     }
     async function deleteTask(id) {
@@ -216,22 +221,21 @@
     }
     async function undo() {
         if (!lastDeleted) return;
-        var items = lastDeleted.sort(function (a, b) {
+        var items = lastDeleted.slice().sort(function (a, b) {
             return a.index - b.index;
         });
         lastDeleted = null;
         hideToast();
         try {
             for (var k = 0; k < items.length; k++) {
-                // المهمة المحذوفة تُنشأ من جديد (id جديد) ثم تعاد لمكانها
-                var created = fromApi(await api('POST', '', toApi(items[k].task)));
-                tasks.splice(Math.min(items[k].index, tasks.length), 0, created);
+                await api('POST', '/' + items[k].task.id + '/restore');
+                tasks.splice(Math.min(items[k].index, tasks.length), 0, items[k].task);
             }
             render();
             await persistOrder();
         } catch (e) {
             fail(e);
-            loadTasks();
+            await loadTasks();
         }
     }
     async function moveTask(fromId, toId) {
@@ -244,11 +248,10 @@
             await persistOrder();
         } catch (e) {
             fail(e);
-            loadTasks();
+            await loadTasks();
         }
     }
 
-    /* ---------- Toast (Undo) ---------- */
     function showToast(msg, withUndo) {
         $('toastMsg').textContent = msg;
         $('undoBtn').style.display = withUndo ? '' : 'none';
@@ -264,11 +267,9 @@
         $('toast').classList.remove('show');
     }
 
-    /* ---------- Rendering ---------- */
     function buildItem(t) {
         var li = el('li', 'task-item' + (t.done ? ' completed' : '') + (isOverdue(t) ? ' overdue' : ''));
 
-        // Edit mode
         if (editingId === t.id) {
             var wrap = el('div', 'edit-task-wrapper');
             var inp = el('input', 'edit-input');
@@ -318,7 +319,6 @@
             return li;
         }
 
-        // Normal mode
         var left = el('div', 'task-left');
         var cb = el('button', 'custom-checkbox' + (t.done ? ' checked' : ''));
         cb.type = 'button';
@@ -360,7 +360,6 @@
         });
         actions.append(edit, del);
 
-        // Drag & drop reordering
         li.draggable = true;
         li.addEventListener('dragstart', function (e) {
             dragId = t.id;
@@ -421,6 +420,8 @@
             var msg;
             if (loading) {
                 msg = ['Loading...', 'Fetching your tasks from the server.'];
+            } else if (loadError) {
+                msg = ['Could not load tasks', 'Check your connection and try again.'];
             } else if (q || catFilter !== 'all') {
                 msg = ['No matching tasks', 'Try a different search or category.'];
             } else {
@@ -438,7 +439,6 @@
         }
     }
 
-    /* ---------- Events ---------- */
     form.addEventListener('submit', async function (e) {
         e.preventDefault();
         var v = input.value.trim();

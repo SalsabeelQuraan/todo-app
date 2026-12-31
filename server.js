@@ -1,4 +1,4 @@
-// ToDo-App - server.js
+// ToDo-App - server.js (Updated with Soft Delete, Restore, Stats & Proxy Guard)
 require('dotenv').config();
 const path = require('path');
 const express = require('express');
@@ -9,8 +9,12 @@ types.setTypeParser(1082, (v) => v);
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 pool.on('error', (err) => console.error('Idle DB connection error:', err.message));
+
 const app = express();
-app.set('trust proxy', 1);
+if (process.env.TRUST_PROXY === 'true') {
+    app.set('trust proxy', 1);
+}
+
 const auth = createAuth(pool);
 
 app.use(express.json({ limit: '10kb' }));
@@ -74,7 +78,18 @@ const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 app.get('/tasks', wrap(async (req, res) => {
     const { rows } = await pool.query(
-        `SELECT ${COLS} FROM tasks WHERE user_id = $1 ORDER BY position ASC, id DESC`,
+        `SELECT ${COLS} FROM tasks
+         WHERE user_id = $1 AND deleted_at IS NULL
+         ORDER BY position ASC, id DESC`,
+        [req.user.id]
+    );
+    res.json(rows);
+}));
+
+app.get('/tasks/stats', wrap(async (req, res) => {
+    const { rows } = await pool.query(
+        `SELECT completed_at FROM tasks
+         WHERE user_id = $1 AND completed_at IS NOT NULL`,
         [req.user.id]
     );
     res.json(rows);
@@ -87,7 +102,7 @@ app.post('/tasks', wrap(async (req, res) => {
     const { rows } = await pool.query(
         `INSERT INTO tasks (title, done, category, priority, due_date, user_id, position)
          VALUES ($1, $2, $3, $4, $5, $6::int,
-                 COALESCE((SELECT MIN(position) FROM tasks WHERE user_id = $6::int), 0) - 1)
+                 COALESCE((SELECT MIN(position) FROM tasks WHERE user_id = $6::int AND deleted_at IS NULL), 0) - 1)
          RETURNING ${COLS}`,
         [data.title, data.done ?? false, data.category ?? '', data.priority ?? 'medium', data.due_date ?? null, req.user.id]
     );
@@ -102,9 +117,21 @@ app.put('/tasks/reorder', wrap(async (req, res) => {
     await pool.query(
         `UPDATE tasks SET position = v.pos
          FROM unnest($1::int[]) WITH ORDINALITY AS v(id, pos)
-         WHERE tasks.id = v.id AND tasks.user_id = $2`,
+         WHERE tasks.id = v.id AND tasks.user_id = $2 AND tasks.deleted_at IS NULL`,
         [ids, req.user.id]
     );
+    res.status(204).end();
+}));
+
+app.post('/tasks/:id/restore', wrap(async (req, res) => {
+    const id = parseId(req, res);
+    if (id === null) return;
+    const { rowCount } = await pool.query(
+        `UPDATE tasks SET deleted_at = NULL
+         WHERE id = $1 AND user_id = $2 AND deleted_at IS NOT NULL`,
+        [id, req.user.id]
+    );
+    if (!rowCount) return res.status(404).json({ error: 'Task not found' });
     res.status(204).end();
 }));
 
@@ -119,7 +146,9 @@ app.put('/tasks/:id', wrap(async (req, res) => {
 
     const sets = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
     const { rows } = await pool.query(
-        `UPDATE tasks SET ${sets} WHERE id = $${keys.length + 1} AND user_id = $${keys.length + 2} RETURNING ${COLS}`,
+        `UPDATE tasks SET ${sets}
+         WHERE id = $${keys.length + 1} AND user_id = $${keys.length + 2} AND deleted_at IS NULL
+         RETURNING ${COLS}`,
         [...keys.map((k) => data[k]), id, req.user.id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Task not found' });
@@ -129,7 +158,11 @@ app.put('/tasks/:id', wrap(async (req, res) => {
 app.delete('/tasks/:id', wrap(async (req, res) => {
     const id = parseId(req, res);
     if (id === null) return;
-    const { rowCount } = await pool.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [id, req.user.id]);
+    const { rowCount } = await pool.query(
+        `UPDATE tasks SET deleted_at = NOW()
+         WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
+        [id, req.user.id]
+    );
     if (!rowCount) return res.status(404).json({ error: 'Task not found' });
     res.status(204).end();
 }));

@@ -14,7 +14,8 @@
         '.bar i{display:block;background:var(--primary);border-radius:4px 4px 0 0;min-height:3px}' +
         '.hint{font-size:.75rem;color:var(--muted)}' +
         '.focus{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center}' +
-        '.focus b{font-size:5rem;font-variant-numeric:tabular-nums}';
+        '.focus b{font-size:5rem;font-variant-numeric:tabular-nums}' +
+        '.focus-status{font-size:1rem;color:var(--muted);min-height:1.5em}';
     document.head.appendChild(css);
 
     var box = document.createElement('section');
@@ -30,40 +31,72 @@
     hint.textContent = 'Quick add: Finish report tomorrow #work !high';
     $('taskForm').appendChild(hint);
 
-    /* Smart quick add: runs before script.js reads the fields */
     $('taskForm').addEventListener('submit', function () {
         var cat = $('taskCategory'), pri = $('taskPriority'), due = $('taskDue');
-        var old = [cat.value, pri.value];
-        var words = $('taskInput').value.trim().split(/\s+/).filter(function (w) {
+        var old = [cat.value, pri.value, due.value];
+        var rawInput = $('taskInput').value;
+        var matchedDue = false;
+
+        var words = rawInput.trim().split(/\s+/).filter(function (w) {
             var k = w.toLowerCase(), m;
-            if ((m = k.match(/^#(work|study|personal)$/))) cat.value = m[1];
-            else if ((m = k.match(/^!(high|medium|low)$/))) pri.value = m[1];
-            else if (['today', 'اليوم'].indexOf(k) > -1) due.value = day(Date.now());
-            else if (['tomorrow', 'بكرا', 'بكرة'].indexOf(k) > -1) {
+            var clean = k.replace(/^[,.;:!?]+|[,.;:!?]+$/g, '');
+            if ((m = k.match(/^#(work|study|personal)$/))) {
+                cat.value = m[1];
+                return false;
+            }
+            if ((m = k.match(/^!(high|medium|low)$/))) {
+                pri.value = m[1];
+                return false;
+            }
+            if (['today', 'اليوم'].indexOf(clean) > -1 && clean === k) {
+                due.value = day(Date.now());
+                matchedDue = true;
+                return false;
+            }
+            if (['tomorrow', 'بكرا', 'بكرة'].indexOf(clean) > -1 && clean === k) {
                 var t = new Date();
                 t.setDate(t.getDate() + 1);
                 due.value = day(t);
-            } else return true;
-            return false;
+                matchedDue = true;
+                return false;
+            }
+            return true;
         });
-        $('taskInput').value = words.join(' ');
-        setTimeout(function () { cat.value = old[0]; pri.value = old[1]; }, 0);
+
+        var cleaned = words.join(' ');
+        if (cleaned) {
+            $('taskInput').value = cleaned;
+        }
+
+        setTimeout(function () {
+            cat.value = old[0];
+            pri.value = old[1];
+            if (!matchedDue) due.value = old[2];
+            if ($('taskInput').value === cleaned && cleaned !== rawInput) {
+                $('taskInput').value = rawInput;
+                due.value = old[2];
+            }
+        }, 400);
     }, true);
 
     var tasks = [];
     async function refresh() {
+        var done;
         try {
-            var res = await fetch('/tasks');
-            if (!res.ok) throw new Error();
-            tasks = await res.json();
+            var res = await Promise.all([fetch('/tasks'), fetch('/tasks/stats')]);
+            if (!res[0].ok || !res[1].ok) throw new Error();
+            tasks = await res[0].json();
+            done = await res[1].json();
         } catch (e) {
             $('proStats').textContent = 'Progress is unavailable. Check the server.';
             return;
         }
+
         var counts = {};
-        tasks.forEach(function (t) {
+        done.forEach(function (t) {
             if (t.completed_at) counts[day(t.completed_at)] = (counts[day(t.completed_at)] || 0) + 1;
         });
+
         var days = [], d = new Date();
         for (var i = 6; i >= 0; i--) {
             var x = new Date(d);
@@ -84,7 +117,6 @@
         $('proStats').textContent = '🔥 Streak: ' + streak + ' day(s). Overdue: ' + late;
     }
 
-    /* Focus mode: picks the most urgent task */
     $('focusBtn').addEventListener('click', function () {
         var next = tasks.filter(function (t) { return !t.done; }).sort(function (a, b) {
             return (a.due_date || '9999').localeCompare(b.due_date || '9999') || RANK[a.priority] - RANK[b.priority];
@@ -96,15 +128,22 @@
         var o = document.createElement('div');
         o.className = 'focus';
         o.setAttribute('role', 'dialog');
-        o.innerHTML = '<h2></h2><b>25:00</b><button class="btn-primary">Mark as done</button><button class="btn-cancel">Leave focus</button>';
+        o.innerHTML =
+            '<h2></h2><b>25:00</b><div class="focus-status" aria-live="polite"></div>' +
+            '<button class="btn-primary">Mark as done</button><button class="btn-cancel">Leave focus</button>';
         o.querySelector('h2').textContent = next.title;
         document.body.appendChild(o);
+
         var end = Date.now() + 25 * 60000;
         var timer = setInterval(function () {
             var left = Math.max(0, Math.round((end - Date.now()) / 1000));
             o.querySelector('b').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-            if (!left) clearInterval(timer);
+            if (!left) {
+                clearInterval(timer);
+                o.querySelector('.focus-status').textContent = "Time's up";
+            }
         }, 500);
+
         o.querySelector('.btn-cancel').onclick = function () { clearInterval(timer); o.remove(); };
         o.querySelector('.btn-primary').onclick = async function () {
             var res = await fetch('/tasks/' + next.id, {
@@ -112,15 +151,21 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ done: true }),
             }).catch(function () {});
-            if (res && res.ok) location.reload();
-            else o.querySelector('h2').textContent = 'Could not save. Try again.';
+            if (res && res.ok) {
+                clearInterval(timer);
+                o.remove();
+                document.dispatchEvent(new Event('tasks:changed'));
+                location.reload();
+            } else {
+                o.querySelector('.focus-status').textContent = 'Could not save. Try again.';
+            }
         };
     });
 
     var wait;
-    new MutationObserver(function () {
+    document.addEventListener('tasks:changed', function () {
         clearTimeout(wait);
-        wait = setTimeout(refresh, 200);
-    }).observe($('taskList'), { childList: true });
+        wait = setTimeout(refresh, 300);
+    });
     refresh();
 })();
