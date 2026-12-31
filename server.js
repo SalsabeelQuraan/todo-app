@@ -3,15 +3,20 @@ require('dotenv').config();
 const path = require('path');
 const express = require('express');
 const { Pool, types } = require('pg');
+const createAuth = require('./auth');
 
 types.setTypeParser(1082, (v) => v);
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 pool.on('error', (err) => console.error('Idle DB connection error:', err.message));
 const app = express();
+const auth = createAuth(pool);
 
 app.use(express.json({ limit: '10kb' }));
+app.get(['/', '/index.html'], auth.requirePage);
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/auth', auth.router);
+app.use('/tasks', auth.requireAuth);
 
 const COLS = 'id, title, done, category, priority, due_date, position, created_at, completed_at';
 const CATEGORIES = ['', 'work', 'study', 'personal'];
@@ -67,7 +72,10 @@ function parseId(req, res) {
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 app.get('/tasks', wrap(async (req, res) => {
-    const { rows } = await pool.query(`SELECT ${COLS} FROM tasks ORDER BY position ASC, id DESC`);
+    const { rows } = await pool.query(
+        `SELECT ${COLS} FROM tasks WHERE user_id = $1 ORDER BY position ASC, id DESC`,
+        [req.user.id]
+    );
     res.json(rows);
 }));
 
@@ -76,10 +84,11 @@ app.post('/tasks', wrap(async (req, res) => {
     if (errors.length) return res.status(400).json({ error: 'Validation failed', details: errors });
 
     const { rows } = await pool.query(
-        `INSERT INTO tasks (title, done, category, priority, due_date, position)
-         VALUES ($1, $2, $3, $4, $5, COALESCE((SELECT MIN(position) FROM tasks), 0) - 1)
+        `INSERT INTO tasks (title, done, category, priority, due_date, user_id, position)
+         VALUES ($1, $2, $3, $4, $5, $6::int,
+                 COALESCE((SELECT MIN(position) FROM tasks WHERE user_id = $6::int), 0) - 1)
          RETURNING ${COLS}`,
-        [data.title, data.done ?? false, data.category ?? '', data.priority ?? 'medium', data.due_date ?? null]
+        [data.title, data.done ?? false, data.category ?? '', data.priority ?? 'medium', data.due_date ?? null, req.user.id]
     );
     res.status(201).json(rows[0]);
 }));
@@ -92,8 +101,8 @@ app.put('/tasks/reorder', wrap(async (req, res) => {
     await pool.query(
         `UPDATE tasks SET position = v.pos
          FROM unnest($1::int[]) WITH ORDINALITY AS v(id, pos)
-         WHERE tasks.id = v.id`,
-        [ids]
+         WHERE tasks.id = v.id AND tasks.user_id = $2`,
+        [ids, req.user.id]
     );
     res.status(204).end();
 }));
@@ -109,8 +118,8 @@ app.put('/tasks/:id', wrap(async (req, res) => {
 
     const sets = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
     const { rows } = await pool.query(
-        `UPDATE tasks SET ${sets} WHERE id = $${keys.length + 1} RETURNING ${COLS}`,
-        [...keys.map((k) => data[k]), id]
+        `UPDATE tasks SET ${sets} WHERE id = $${keys.length + 1} AND user_id = $${keys.length + 2} RETURNING ${COLS}`,
+        [...keys.map((k) => data[k]), id, req.user.id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Task not found' });
     res.json(rows[0]);
@@ -119,7 +128,7 @@ app.put('/tasks/:id', wrap(async (req, res) => {
 app.delete('/tasks/:id', wrap(async (req, res) => {
     const id = parseId(req, res);
     if (id === null) return;
-    const { rowCount } = await pool.query('DELETE FROM tasks WHERE id = $1', [id]);
+    const { rowCount } = await pool.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [id, req.user.id]);
     if (!rowCount) return res.status(404).json({ error: 'Task not found' });
     res.status(204).end();
 }));

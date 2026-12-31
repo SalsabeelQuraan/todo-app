@@ -1,18 +1,36 @@
 -- ToDo-App - schema.sql
-CREATE TABLE IF NOT EXISTS tasks (
-    id         SERIAL PRIMARY KEY,
-    title      VARCHAR(150) NOT NULL CHECK (length(btrim(title)) > 0),
-    done       BOOLEAN      NOT NULL DEFAULT FALSE,
-    category   VARCHAR(20)  NOT NULL DEFAULT '' CHECK (category IN ('', 'work', 'study', 'personal')),
-    priority   VARCHAR(10)  NOT NULL DEFAULT 'medium' CHECK (priority IN ('high', 'medium', 'low')),
-    due_date   DATE,
-    position   INTEGER      NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+
+CREATE TABLE IF NOT EXISTS users (
+    id            SERIAL PRIMARY KEY,
+    email         VARCHAR(254) NOT NULL UNIQUE,
+    password_hash TEXT         NOT NULL,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_tasks_position ON tasks (position, id DESC);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash CHAR(64)    PRIMARY KEY,
+    user_id    INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id           SERIAL PRIMARY KEY,
+    title        VARCHAR(150) NOT NULL CHECK (length(btrim(title)) > 0),
+    done         BOOLEAN      NOT NULL DEFAULT FALSE,
+    category     VARCHAR(20)  NOT NULL DEFAULT '' CHECK (category IN ('', 'work', 'study', 'personal')),
+    priority     VARCHAR(10)  NOT NULL DEFAULT 'medium' CHECK (priority IN ('high', 'medium', 'low')),
+    due_date     DATE,
+    position     INTEGER      NOT NULL DEFAULT 0,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
+    user_id      INTEGER      REFERENCES users(id) ON DELETE CASCADE
+);
 
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS idx_tasks_position ON tasks (position, id DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks (user_id, position);
 
 CREATE OR REPLACE FUNCTION set_completed_at() RETURNS trigger AS $$
 BEGIN
