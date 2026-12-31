@@ -4,117 +4,93 @@
 
 ### A clean, fast to-do web app
 
-**Plan your day, set priorities, and never miss a deadline.**
+**Plan your day, stay focused, and see your progress.**
 
-![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018-339933?logo=nodedotjs&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-339933?logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-12%2B-4169E1?logo=postgresql&logoColor=white)
-![JavaScript](https://img.shields.io/badge/Vanilla_JS-no_framework-F7DF1E?logo=javascript&logoColor=black)
-![Theme](https://img.shields.io/badge/Theme-light%20%7C%20dark-8A2BE2)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![Render](https://img.shields.io/badge/Deploy-Render-000000?logo=render&logoColor=white)
 
-[Features](#-features) • [Quick start](#-getting-started) • [API](#-api-reference) • [Security](#-security-notes)
+[Features](#-features) • [Docker](#-run-with-docker) • [Local setup](#-run-without-docker) • [Deploy](#-deploy-with-neon--render) • [API](#-api-reference)
 
 </div>
 
 ---
 
-## ✨ What is My Tasks?
+## ✨ Overview
 
-A clean, fast to-do web app built with **vanilla HTML/CSS/JavaScript** on the front end and a **Node.js + Express + PostgreSQL** REST API on the back end.
-
-<!--
-📸 Add screenshots here (recommended!). Example:
-
-<p align="center">
-  <img src="docs/screenshots/light.png" width="48%" alt="Light theme">
-  <img src="docs/screenshots/dark.png" width="48%" alt="Dark theme">
-</p>
--->
-
----
+A to-do app built with **vanilla HTML/CSS/JavaScript** on the front end and a **Node.js + Express + PostgreSQL** REST API on the back end.
 
 ## 🚀 Features
 
 | | Feature | Details |
 | --- | --- | --- |
-| ➕ | **Manage tasks** | Add, edit, complete, and delete tasks |
+| ➕ | **Manage tasks** | Add, edit, complete, and delete |
+| ⚡ | **Smart quick add** | `Finish report tomorrow #work !high` sets the date, category and priority |
+| 🎯 | **Focus mode** | Shows the most urgent task with a 25-minute timer |
+| 📊 | **Progress panel** | Last 7 days chart, daily streak, overdue count |
 | 🏷️ | **Categories and priorities** | Work, Study, Personal · High, Medium, Low |
-| ⏰ | **Due dates** | "Due today" and "Overdue" indicators |
-| 🔍 | **Search and filters** | Live search, status filters (All / Active / Completed), category filter |
-| 🖱️ | **Drag & drop** | Reorder tasks, saved to the database |
-| ↩️ | **Undo** | Restore deleted tasks (single task or "clear completed") |
-| 🌗 | **Light / dark theme** | Follows system preference, remembered per browser |
-| 🔢 | **Summary counters** | Total, completed, remaining |
+| 🔍 | **Search and filters** | Live search, status and category filters |
+| 🖱️ | **Drag & drop** | Order saved to the database |
+| ↩️ | **Undo** | Restore deleted tasks |
+| 🌗 | **Light / dark theme** | Follows system preference |
 
-And under the hood:
-
-- ✔️ Server-side validation and consistent JSON error responses
-- 🛡️ XSS-safe rendering (`textContent` instead of `innerHTML` for user data)
-
----
+Quick add keywords: `#work` `#study` `#personal`, `!high` `!medium` `!low`, `today` / `اليوم`, `tomorrow` / `بكرا`.
 
 ## 🧱 Tech stack
 
-| Layer | Technology |
-| --- | --- |
-| 🎨 Frontend | HTML, CSS, vanilla JavaScript |
-| ⚙️ Backend | Node.js, Express 4 |
-| 🗄️ Database | PostgreSQL (via `pg`) |
-| 🔧 Config | `dotenv` |
-
 ```mermaid
 flowchart LR
-    B["🌐 Browser<br/>index.html + script.js"] -->|"fetch · JSON"| E["⚙️ Express REST API"]
-    E --> P[("🗄️ PostgreSQL")]
+    B["🌐 Browser<br/>script.js + pro.js"] -->|"fetch · JSON"| E["⚙️ Express API<br/>(Render)"]
+    E --> P[("🗄️ PostgreSQL<br/>(Neon)")]
 ```
-
-<details>
-<summary><b>📁 Project structure</b></summary>
-
-<br>
 
 ```
 todo-app/
 ├── public/
-│   ├── index.html      # UI and styles
-│   └── script.js       # Frontend logic (talks to the API with fetch)
-├── server.js           # Express server and REST API
-├── schema.sql          # Database schema
+│   ├── index.html        # UI and styles
+│   ├── script.js         # Task logic
+│   └── pro.js            # Quick add, focus mode, progress panel
+├── server.js             # Express server and REST API
+├── schema.sql            # Table, index and completed_at trigger
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
 ├── package.json
-├── .env.example        # Environment variables template
+├── .env.example
 └── .gitignore
 ```
 
-> The server serves static files from the `public/` folder, so `index.html` and `script.js` must live there.
+## 🐳 Run with Docker
 
-</details>
-
----
-
-## ⚡ Getting started
-
-> **Prerequisites:** [Node.js](https://nodejs.org/) 18+ and [PostgreSQL](https://www.postgresql.org/) 12+.
-
-### 1. Clone and install
+Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ```bash
 git clone https://github.com/<your-username>/todo-app.git
 cd todo-app
-npm install
+docker compose up --build
 ```
 
-### 2. Create the database
+Open <http://localhost:3000>. The database is created automatically on the first run.
+
+| Command | Result |
+| --- | --- |
+| `docker compose up -d` | Run in the background |
+| `docker compose logs -f app` | Show server logs |
+| `docker compose down` | Stop, keep data |
+| `docker compose down -v` | Stop and **delete data** |
+
+To change the local database password, set `POSTGRES_PASSWORD` in `.env` (letters and numbers) before the first run.
+
+## 💻 Run without Docker
+
+Requires Node.js 22+ and PostgreSQL.
 
 ```bash
+npm install
 createdb todo
 psql -d todo -f schema.sql
-```
-
-### 3. Configure environment variables
-
-Copy the example file and edit it:
-
-```bash
 cp .env.example .env
 ```
 
@@ -123,105 +99,76 @@ DATABASE_URL=postgres://postgres:YOUR_PASSWORD@localhost:5432/todo
 PORT=3000
 ```
 
-### 4. Run
-
 ```bash
-npm start        # production
-npm run dev      # auto-restart on file changes (Node 18.11+)
+npm start        # or: npm run dev
 ```
 
-Open **<http://localhost:3000>** 🎉
+## ☁️ Deploy with Neon + Render
 
----
+### 1. Database on Neon
+
+1. Create a project at [neon.com](https://neon.com).
+2. Open the **SQL Editor**, paste the contents of `schema.sql`, and run it.
+3. Click **Connect** and copy the connection string (keep `sslmode=require`).
+
+### 2. App on Render
+
+1. Push the project to GitHub.
+2. On [render.com](https://render.com), create a **New → Web Service** and connect the repository.
+3. Use these settings:
+
+| Setting | Value |
+| --- | --- |
+| Language | `Node` |
+| Build Command | `npm install` |
+| Start Command | `npm start` |
+| Environment variable | `DATABASE_URL` = your Neon connection string |
+
+Render provides `PORT` automatically.
+
+> **Note:** a free Render web service sleeps after 15 minutes without traffic, so the next visit can take about a minute.
 
 ## 🔌 API reference
 
-Base URL: `http://localhost:3000`
-
 | Method | Endpoint | Description | Success |
 | --- | --- | --- | --- |
-| GET | `/tasks` | List all tasks (ordered by position) | `200` |
-| POST | `/tasks` | Create a task (added to the top) | `201` |
-| PUT | `/tasks/:id` | Update one or more fields of a task | `200` |
-| PUT | `/tasks/reorder` | Save a new order from an array of ids | `204` |
+| GET | `/tasks` | List all tasks | `200` |
+| POST | `/tasks` | Create a task | `201` |
+| PUT | `/tasks/:id` | Update a task | `200` |
+| PUT | `/tasks/reorder` | Save order: `{"ids":[3,1,2]}` | `204` |
 | DELETE | `/tasks/:id` | Delete a task | `204` |
-
-### Task object
 
 ```json
 {
   "id": 1,
   "title": "Finish the report",
-  "done": false,
+  "done": true,
   "category": "work",
   "priority": "high",
   "due_date": "2026-10-20",
   "position": -1,
-  "created_at": "2026-10-15T10:30:00.000Z"
+  "created_at": "2026-10-15T10:30:00.000Z",
+  "completed_at": "2026-10-18T14:00:00.000Z"
 }
 ```
 
-### Field rules
-
-| Field | Type | Rules |
-| --- | --- | --- |
-| `title` | string | Required on create, 1–150 characters (trimmed) |
-| `done` | boolean | Optional, defaults to `false` |
-| `category` | string | `""`, `work`, `study`, or `personal` |
-| `priority` | string | `high`, `medium` (default), or `low` |
-| `due_date` | string | `YYYY-MM-DD` (valid calendar date) or `null` |
-
-<details>
-<summary><b>🧪 Try it with curl</b></summary>
-
-<br>
-
-```bash
-# Create
-curl -X POST http://localhost:3000/tasks \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Read a book","category":"personal","priority":"low"}'
-
-# Mark as done
-curl -X PUT http://localhost:3000/tasks/1 \
-  -H "Content-Type: application/json" \
-  -d '{"done":true}'
-
-# Reorder
-curl -X PUT http://localhost:3000/tasks/reorder \
-  -H "Content-Type: application/json" \
-  -d '{"ids":[3,1,2]}'
-
-# Delete
-curl -X DELETE http://localhost:3000/tasks/1
-```
-
-</details>
-
-### Errors
-
-Errors are returned as JSON with an appropriate status code:
-
-```json
-{ "error": "Validation failed", "details": ["title is required"] }
-```
-
-| Status | Meaning |
+| Field | Rules |
 | --- | --- |
-| `400` | Validation error, invalid id, or bad JSON |
-| `404` | Task or route not found |
-| `413` | Request body larger than 10 KB |
-| `500` | Internal server error |
+| `title` | Required on create, 1–150 characters |
+| `done` | Boolean, defaults to `false` |
+| `category` | `""`, `work`, `study`, `personal` |
+| `priority` | `high`, `medium` (default), `low` |
+| `due_date` | `YYYY-MM-DD` or `null` |
+| `completed_at` | Read-only, set by the database when a task is done |
 
----
+Errors are JSON: `{ "error": "Validation failed", "details": ["title is required"] }` with status `400`, `404`, `413` or `500`.
 
 ## 🔒 Security notes
 
-- 🧱 All SQL uses parameterized queries; dynamic column names in updates come only from a validated whitelist.
-- 📏 Request bodies are limited to 10 KB.
-- 🚫 `.env` is git-ignored. Never commit real credentials.
-
----
+- Parameterized SQL queries, with whitelisted column names in updates.
+- Request bodies are limited to 10 KB.
+- `.env` is git-ignored. Never commit your Neon connection string.
+- **There is no authentication.** Anyone with the deployed URL can view, edit and delete all tasks, so use demo data only.
 
 ## 📜 License
 
