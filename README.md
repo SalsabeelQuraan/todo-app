@@ -152,7 +152,7 @@ WHERE user_id IS NULL;
 | Language | `Node` |
 | Build Command | `npm install` |
 | Start Command | `npm start` |
-| Environment variable | `DATABASE_URL` = your Neon connection string |
+| Environment variable | `DATABASE_URL` = Neon connection string |
 | Environment variable | `COOKIE_SECURE` = `true` |
 
 Render provides `PORT` automatically.
