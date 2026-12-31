@@ -1,9 +1,9 @@
+// ToDo-App - server.js
 require('dotenv').config();
 const path = require('path');
 const express = require('express');
 const { Pool, types } = require('pg');
 
-// أعد أعمدة DATE كنص 'YYYY-MM-DD' بدل كائن Date (لتجنب مشاكل المنطقة الزمنية)
 types.setTypeParser(1082, (v) => v);
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -12,11 +12,10 @@ const app = express();
 app.use(express.json({ limit: '10kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-const COLS = 'id, title, done, category, priority, due_date, position, created_at';
+const COLS = 'id, title, done, category, priority, due_date, position, created_at, completed_at';
 const CATEGORIES = ['', 'work', 'study', 'personal'];
 const PRIORITIES = ['high', 'medium', 'low'];
 
-/* ---------- Validation ---------- */
 function isValidDate(s) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     const d = new Date(s + 'T00:00:00Z');
@@ -64,10 +63,8 @@ function parseId(req, res) {
     return Number(req.params.id);
 }
 
-// يلتقط أخطاء async ويمررها لمعالج الأخطاء العام
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
-/* ---------- Routes ---------- */
 app.get('/tasks', wrap(async (req, res) => {
     const { rows } = await pool.query(`SELECT ${COLS} FROM tasks ORDER BY position ASC, id DESC`);
     res.json(rows);
@@ -77,7 +74,6 @@ app.post('/tasks', wrap(async (req, res) => {
     const { errors, data } = validateTask(req.body, { partial: false });
     if (errors.length) return res.status(400).json({ error: 'Validation failed', details: errors });
 
-    // المهمة الجديدة تظهر في الأعلى
     const { rows } = await pool.query(
         `INSERT INTO tasks (title, done, category, priority, due_date, position)
          VALUES ($1, $2, $3, $4, $5, COALESCE((SELECT MIN(position) FROM tasks), 0) - 1)
@@ -87,7 +83,6 @@ app.post('/tasks', wrap(async (req, res) => {
     res.status(201).json(rows[0]);
 }));
 
-// يجب تعريفه قبل /tasks/:id
 app.put('/tasks/reorder', wrap(async (req, res) => {
     const ids = req.body && req.body.ids;
     if (!Array.isArray(ids) || ids.length > 5000 || !ids.every((n) => Number.isInteger(n) && n > 0)) {
@@ -108,7 +103,7 @@ app.put('/tasks/:id', wrap(async (req, res) => {
     const { errors, data } = validateTask(req.body, { partial: true });
     if (errors.length) return res.status(400).json({ error: 'Validation failed', details: errors });
 
-    const keys = Object.keys(data); // مفاتيح من قائمة بيضاء داخل validateTask فقط
+    const keys = Object.keys(data);
     if (!keys.length) return res.status(400).json({ error: 'Validation failed', details: ['No updatable fields provided'] });
 
     const sets = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
@@ -128,7 +123,6 @@ app.delete('/tasks/:id', wrap(async (req, res) => {
     res.status(204).end();
 }));
 
-/* ---------- Errors ---------- */
 app.use('/tasks', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 app.use((err, req, res, next) => {

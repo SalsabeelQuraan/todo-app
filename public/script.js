@@ -1,3 +1,4 @@
+/*ToDo-App - public/script.js*/
 (function () {
     'use strict';
 
