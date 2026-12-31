@@ -12,7 +12,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![Render](https://img.shields.io/badge/Deploy-Render-000000?logo=render&logoColor=white)
 
-[Features](#-features) • [Docker](#-run-with-docker) • [Local setup](#-run-without-docker) • [Deploy](#-deploy-with-neon--render) • [API](#-api-reference)
+[Features](#-features) • [Docker](#-run-with-docker) • [Local setup](#-run-without-docker) • [Deploy](#(https://todo-app-h6ax.onrender.com)) • [API](#-api-reference)
 
 </div>
 
@@ -73,7 +73,7 @@ todo-app/
 Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ```bash
-git clone https://github.com/<your-username>/todo-app.git
+git clone https://github.com/SalsabeelQuraan/todo-app.git
 cd todo-app
 docker compose up --build
 ```
