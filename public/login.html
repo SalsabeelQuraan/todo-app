@@ -22,6 +22,7 @@ input { padding: 0 14px; border: 1.5px solid var(--border); background: var(--bg
 button { border: 0; cursor: pointer; background: var(--primary); color: #fff; font-weight: 600; }
 button:disabled { opacity: .6; }
 .link { background: none; color: var(--primary); width: 100%; margin-top: 8px; }
+#show { width: auto; height: auto; align-self: flex-end; margin-top: -6px; font-size: .85rem; }
 #error { color: var(--danger); font-size: .85rem; min-height: 1.3em; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 </style>
@@ -31,8 +32,8 @@ button:disabled { opacity: .6; }
     <h1 id="title">Log in</h1>
     <form id="form">
         <label>Email <input id="email" type="email" autocomplete="email" required></label>
-        <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
-        <label id="confirmRow" hidden>Confirm password <input id="confirm" type="password" autocomplete="new-password"></label>
+        <label>Password <input id="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <button type="button" class="link" id="show">Show password</button>
         <p id="error" role="alert"></p>
         <button id="submit">Log in</button>
     </form>
@@ -41,30 +42,31 @@ button:disabled { opacity: .6; }
 <script>
 var $ = function (id) { return document.getElementById(id); };
 var register = false;
+
 $('switch').onclick = function () {
     register = !register;
     $('title').textContent = $('submit').textContent = register ? 'Create account' : 'Log in';
     $('switch').textContent = register ? 'Have an account? Log in' : 'No account? Create one';
-    $('confirmRow').hidden = !register;
-    $('confirm').required = register;
     $('password').autocomplete = register ? 'new-password' : 'current-password';
     if (register) $('password').minLength = 8; else $('password').removeAttribute('minlength');
     $('error').textContent = '';
 };
+
+$('show').onclick = function () {
+    var hidden = $('password').type === 'password';
+    $('password').type = hidden ? 'text' : 'password';
+    $('show').textContent = hidden ? 'Hide password' : 'Show password';
+};
+
 $('form').onsubmit = async function (e) {
     e.preventDefault();
-    var password = $('password').value;
-    if (register && password !== $('confirm').value) {
-        $('error').textContent = 'Passwords do not match.';
-        return;
-    }
     $('submit').disabled = true;
     $('error').textContent = '';
     try {
         var res = await fetch('/auth/' + (register ? 'register' : 'login'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: $('email').value, password: password })
+            body: JSON.stringify({ email: $('email').value, password: $('password').value })
         });
         if (res.ok) return location.replace('/');
         $('error').textContent = (await res.json()).error;
