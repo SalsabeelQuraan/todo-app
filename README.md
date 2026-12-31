@@ -12,7 +12,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![Render](https://img.shields.io/badge/Deploy-Render-000000?logo=render&logoColor=white)
 
-[Features](#-features) • [Docker](#-run-with-docker) • [Local setup](#-run-without-docker) • [Deploy](#(https://todo-app-h6ax.onrender.com)) • [API](#-api-reference)
+[Features](#-features) • [Docker](#-run-with-docker) • [Local setup](#-run-without-docker) • [Deploy](#-Deploy-with-Neon-+-Render) • [API](#-api-reference)
 
 </div>
 
